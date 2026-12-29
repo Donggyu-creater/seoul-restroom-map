@@ -1,0 +1,187 @@
+{
+  "entities": {
+    "Restroom": {
+      "title": "Seoul Restroom",
+      "description": "User-reported or Seoul Open Data imported public/building restroom in Seoul.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Restroom or building name",
+          "maxLength": 120
+        },
+        "address": {
+          "type": "string",
+          "description": "Street or lot address in Seoul",
+          "maxLength": 200
+        },
+        "district": {
+          "type": "string",
+          "description": "Seoul administrative district (구)",
+          "maxLength": 30
+        },
+        "lat": {
+          "type": "number",
+          "description": "Latitude within Seoul bounds (37.40 to 37.72)"
+        },
+        "lng": {
+          "type": "number",
+          "description": "Longitude within Seoul bounds (126.75 to 127.20)"
+        },
+        "category": {
+          "type": "string",
+          "description": "Category: public, subway, building, or park",
+          "pattern": "^(public|subway|building|park)$"
+        },
+        "subwayGateType": {
+          "type": "string",
+          "description": "Subway gate location: outside, inside, or none",
+          "pattern": "^(outside|inside|none)$"
+        },
+        "is24Hours": {
+          "type": "boolean",
+          "description": "Whether open 24 hours a day"
+        },
+        "openingHoursText": {
+          "type": "string",
+          "description": "Human-readable opening hours summary",
+          "maxLength": 120
+        },
+        "openHour": {
+          "type": "number",
+          "description": "Daily opening hour in KST (0-23)"
+        },
+        "closeHour": {
+          "type": "number",
+          "description": "Daily closing hour in KST (1-24)"
+        },
+        "accessType": {
+          "type": "string",
+          "description": "Entry policy: free, key_or_code, or ask_staff",
+          "pattern": "^(free|key_or_code|ask_staff)$"
+        },
+        "accessTip": {
+          "type": "string",
+          "description": "Non-sensitive entry tip (no raw door lock passwords)",
+          "maxLength": 200
+        },
+        "isGenderSeparated": {
+          "type": "boolean",
+          "description": "Whether male and female restrooms are separated"
+        },
+        "isWheelchairAccessible": {
+          "type": "boolean",
+          "description": "Whether accessible for wheelchair users"
+        },
+        "hasDiaperTable": {
+          "type": "boolean",
+          "description": "Whether a baby diaper changing table is available"
+        },
+        "source": {
+          "type": "string",
+          "description": "Origin of record: user or seoul_open_data",
+          "pattern": "^(user|seoul_open_data)$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the submitting user",
+          "maxLength": 128
+        },
+        "reporterName": {
+          "type": "string",
+          "description": "Public display nickname of submitter",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 last update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "name",
+        "address",
+        "lat",
+        "lng",
+        "category",
+        "subwayGateType",
+        "is24Hours",
+        "openingHoursText",
+        "openHour",
+        "closeHour",
+        "accessType",
+        "isGenderSeparated",
+        "isWheelchairAccessible",
+        "hasDiaperTable",
+        "source",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StatusReport": {
+      "title": "Live Restroom Status Report",
+      "description": "Real-time one-tap status check and tip for a restroom.",
+      "type": "object",
+      "properties": {
+        "restroomId": {
+          "type": "string",
+          "description": "Identifier of the restroom (Firestore doc ID or Google Place ID)",
+          "maxLength": 256
+        },
+        "restroomName": {
+          "type": "string",
+          "description": "Name of the restroom at time of report",
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "description": "Status tag: open_verified, closed_broken, no_paper, or clean",
+          "pattern": "^(open_verified|closed_broken|no_paper|clean)$"
+        },
+        "tip": {
+          "type": "string",
+          "description": "Optional one-line tip (no raw door passwords)",
+          "maxLength": 160
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the reporting user",
+          "maxLength": 128
+        },
+        "reporterName": {
+          "type": "string",
+          "description": "Public display nickname of reporter",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "restroomId",
+        "restroomName",
+        "status",
+        "ownerId",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/restrooms/{restroomId}": {
+      "schema": "Restroom",
+      "description": "Public directory of user-reported and Seoul Open Data imported restrooms in Seoul."
+    },
+    "/status_reports/{reportId}": {
+      "schema": "StatusReport",
+      "description": "Public live status checks and one-line tips for Seoul restrooms."
+    }
+  }
+}

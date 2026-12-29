@@ -1,0 +1,158 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// 1. Collection /restrooms/{restroomId}:
+//    Public Seoul restroom directory (user-reported building restrooms & imported Seoul Open Data).
+//    Contains NO PII (no user emails or personal phone numbers; door-lock PINs are prohibited).
+//    Fields:
+//      - name: string (required, 1..120 chars)
+//      - address: string (required, 1..200 chars)
+//      - district: string (required, 0..30 chars)
+//      - lat: number (required, 37.40..37.72 Seoul latitude bounds)
+//      - lng: number (required, 126.75..127.20 Seoul longitude bounds)
+//      - category: string (required, one of 'public', 'subway', 'building', 'park')
+//      - subwayGateType: string (required, one of 'outside', 'inside', 'none')
+//      - is24Hours: bool (required)
+//      - openingHoursText: string (required, 0..120 chars)
+//      - openHour: number (required, 0..23)
+//      - closeHour: number (required, 1..24)
+//      - accessType: string (required, one of 'free', 'key_or_code', 'ask_staff')
+//      - accessTip: string (optional, 0..200 chars)
+//      - isGenderSeparated: bool (required)
+//      - isWheelchairAccessible: bool (required)
+//      - hasDiaperTable: bool (required)
+//      - source: string (required, immutable, one of 'user', 'seoul_open_data')
+//      - ownerId: string (required, immutable, Firebase Auth UID, 1..128 chars)
+//      - reporterName: string (optional, public nickname, 0..60 chars)
+//      - createdAt: string (required, immutable, ISO 8601 string, 1..40 chars)
+//      - updatedAt: string (required, ISO 8601 string, 1..40 chars)
+//
+// 2. Collection /status_reports/{reportId}:
+//    Public live status checks and one-line tips for Seoul restrooms. Contains NO PII.
+//    Fields:
+//      - restroomId: string (required, immutable, 1..256 chars)
+//      - restroomName: string (required, 1..120 chars)
+//      - status: string (required, one of 'open_verified', 'closed_broken', 'no_paper', 'clean')
+//      - tip: string (optional, 0..160 chars)
+//      - ownerId: string (required, immutable, Firebase Auth UID, 1..128 chars)
+//      - reporterName: string (optional, public nickname, 0..60 chars)
+//      - createdAt: string (required, immutable, ISO 8601 string, 1..40 chars)
+//
+// Access Matrix:
+// - /restrooms/{restroomId}:
+//     get, list: public (explicitly requested: unauthenticated browsing/search of Seoul restrooms)
+//     create: authenticated user (ownerId == request.auth.uid, schema validated)
+//     update: owner only (resource.data.ownerId == request.auth.uid; ownerId, source, createdAt immutable)
+//     delete: owner only (resource.data.ownerId == request.auth.uid)
+// - /status_reports/{reportId}:
+//     get, list: public (explicitly requested: unauthenticated viewing of live restroom status)
+//     create: authenticated user (ownerId == request.auth.uid, schema validated)
+//     update: owner only (resource.data.ownerId == request.auth.uid; ownerId, restroomId, createdAt immutable)
+//     delete: owner only (resource.data.ownerId == request.auth.uid)
+// - All other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(ownerUid) {
+      return isAuthenticated() && request.auth.uid == ownerUid;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidRestroom(data) {
+      return hasRequiredFields(data, [
+          'name', 'address', 'district', 'lat', 'lng', 'category', 'subwayGateType',
+          'is24Hours', 'openingHoursText', 'openHour', 'closeHour', 'accessType',
+          'isGenderSeparated', 'isWheelchairAccessible', 'hasDiaperTable',
+          'source', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'name', 'address', 'district', 'lat', 'lng', 'category', 'subwayGateType',
+          'is24Hours', 'openingHoursText', 'openHour', 'closeHour', 'accessType',
+          'accessTip', 'isGenderSeparated', 'isWheelchairAccessible', 'hasDiaperTable',
+          'source', 'ownerId', 'reporterName', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.address is string && data.address.size() >= 1 && data.address.size() <= 200
+        && data.district is string && data.district.size() <= 30
+        && data.lat is number && data.lat >= 37.40 && data.lat <= 37.72
+        && data.lng is number && data.lng >= 126.75 && data.lng <= 127.20
+        && data.category is string && data.category in ['public', 'subway', 'building', 'park']
+        && data.subwayGateType is string && data.subwayGateType in ['outside', 'inside', 'none']
+        && data.is24Hours is bool
+        && data.openingHoursText is string && data.openingHoursText.size() <= 120
+        && data.openHour is number && data.openHour >= 0 && data.openHour <= 23
+        && data.closeHour is number && data.closeHour >= 1 && data.closeHour <= 24
+        && data.accessType is string && data.accessType in ['free', 'key_or_code', 'ask_staff']
+        && isOptionalString(data, 'accessTip', 200)
+        && data.isGenderSeparated is bool
+        && data.isWheelchairAccessible is bool
+        && data.hasDiaperTable is bool
+        && data.source is string && data.source in ['user', 'seoul_open_data']
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && isOptionalString(data, 'reporterName', 60)
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40;
+    }
+
+    function isValidStatusReport(data) {
+      return hasRequiredFields(data, [
+          'restroomId', 'restroomName', 'status', 'ownerId', 'createdAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'restroomId', 'restroomName', 'status', 'tip', 'ownerId', 'reporterName', 'createdAt'
+        ])
+        && data.restroomId is string && data.restroomId.size() >= 1 && data.restroomId.size() <= 256
+        && data.restroomName is string && data.restroomName.size() >= 1 && data.restroomName.size() <= 120
+        && data.status is string && data.status in ['open_verified', 'closed_broken', 'no_paper', 'clean']
+        && isOptionalString(data, 'tip', 160)
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && isOptionalString(data, 'reporterName', 60)
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 40;
+    }
+
+    match /restrooms/{restroomId} {
+      allow get, list: if true;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidRestroom(request.resource.data);
+      allow update: if isOwner(resource.data.ownerId)
+        && isValidRestroom(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'source', 'createdAt']);
+      allow delete: if isOwner(resource.data.ownerId);
+    }
+
+    match /status_reports/{reportId} {
+      allow get, list: if true;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidStatusReport(request.resource.data);
+      allow update: if isOwner(resource.data.ownerId)
+        && isValidStatusReport(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'restroomId', 'createdAt']);
+      allow delete: if isOwner(resource.data.ownerId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
